@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Outranker — Local Demand & Lost Revenue Calculator</title>
+<style>
+  :root{
+    --bg:#0b0f14; --card:#121a22; --muted:#94a3b8; --text:#e6edf3; --accent:#00e0a4;
+    --danger:#ff7878; --ok:#72f1b8; --warn:#ffd166; --ring:#1f2937;
+  }
+  *{box-sizing:border-box}
+  body{margin:0; font-family:system-ui, -apple-system, Segoe UI, Roboto, Inter, "Helvetica Neue", Arial, "Noto Sans", Ubuntu, Cantarell; background:var(--bg); color:var(--text); line-height:1.4}
+  .wrap{max-width:980px; margin:40px auto; padding:0 16px}
+  .title{font-size:clamp(22px,3.2vw,34px); font-weight:800; letter-spacing:.2px; margin:0 0 4px}
+  .sub{color:var(--muted); margin:0 0 24px}
+  .grid{display:grid; gap:14px; grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+  .card{background:linear-gradient(180deg, rgba(255,255,255,.04), transparent 60%) , var(--card); border:1px solid #1e293b; border-radius:16px; padding:16px 14px; box-shadow:0 10px 30px rgba(0,0,0,.25)}
+  .label{font-size:12px; color:var(--muted); letter-spacing:.4px; margin-bottom:6px}
+  select,input[type="number"],input[type="text"]{
+    width:100%; background:#0e1520; border:1px solid #243447; color:var(--text); padding:10px 12px;
+    border-radius:12px; font-size:14px; outline:none;
+  }
+  input[type="range"]{width:100%}
+  .row{display:flex; gap:10px; align-items:center}
+  .hint{font-size:12px; color:var(--muted)}
+  .pill{display:inline-flex; align-items:center; gap:8px; padding:6px 10px; border-radius:999px; font-size:12px; border:1px solid #223041; background:#0e1520}
+  .pill.ok{border-color:#1b5e3f; color:var(--ok)}
+  .pill.warn{border-color:#5a4a1a; color:var(--warn)}
+  .pill.danger{border-color:#5e1b1b; color:var(--danger)}
+  .out{display:flex; flex-direction:column; gap:8px}
+  .big{font-weight:800; font-size:clamp(20px,2.8vw,28px)}
+  .muted{color:var(--muted)}
+  .divider{height:1px; background:#1e293b; margin:8px 0 4px}
+  .small{font-size:12px}
+  .footer{margin-top:14px; color:var(--muted); font-size:12px}
+  .kpi{display:grid; grid-template-columns:1fr auto; gap:6px; align-items:end}
+  .btn{cursor:pointer; border:none; color:#00110b; background:var(--accent); padding:10px 14px; border-radius:12px; font-weight:700}
+  .section-title{font-weight:800; margin:2px 0 8px}
+  details{border:1px solid #1e293b; border-radius:12px; padding:10px 12px; background:#0e1520}
+  summary{cursor:pointer; color:var(--muted)}
+  .num{font-variant-numeric:tabular-nums}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1 class="title">Outranker — Local Demand & Lost Revenue</h1>
+  <p class="sub">Estimate category demand by population, then quantify calls & dollars you’re missing versus a competitor. Uses conservative per‑million heuristics.</p>
+
+  <div class="grid">
+    <div class="card">
+      <div class="label">Category</div>
+      <select id="category" onchange="calc()">
+        <option value="pizza">Pizza / Takeout</option>
+        <option value="coffee">Coffee shop / Café</option>
+        <option value="restaurants">All Restaurants (generic)</option>
+        <option value="niche_cuisine">Niche cuisine (e.g., Indian/Thai)</option>
+        <option value="auto">Auto repair / Tires</option>
+        <option value="barber">Barber / Hair salon</option>
+        <option value="plumber">Plumber (emergency‑skewed)</option>
+        <option value="locksmith">Locksmith / Towing (urgent)</option>
+        <option value="electrician">Electrician</option>
+        <option value="hvac">HVAC service</option>
+        <option value="roofer">Roofer</option>
+        <option value="pest">Pest control</option>
+        <option value="dentist">Dentist</option>
+        <option value="physio">Physio / Chiro</option>
+        <option value="vet">Vet / Pet groom</option>
+        <option value="general_contractor">General Contractor</option>
+      </select>
+
+      <div class="divider"></div>
+<div class="label">
+  Population
+  <span style="font-size:11px; font-weight:400; margin-left:6px;">
+    <a href="https://www.maps.ie/population/" target="_blank" style="color:#00e0a4; text-decoration:none;">
+      (find out the population of your region here)
+    </a>
+  </span>
+</div>
+<input id="population" type="text" inputmode="numeric" placeholder="e.g., 1,200,000" />
+<div class="hint">Enter the total people in the metro/region; commas add automatically.</div>
+
+      <div class="divider"></div>
+      <div class="label">Average order value</div>
+      <input id="aov" type="number" min="1" step="1" placeholder="e.g., 40 for restaurants or 1500 for contractors" />
+
+      <div class="divider"></div>
+      <div class="label">Close rate</div>
+      <select id="close" onchange="calc()">
+        <option value="0.15">15%</option>
+        <option value="0.20">20%</option>
+        <option value="0.25" selected>25%</option>
+        <option value="0.30">30%</option>
+        <option value="0.35">35%</option>
+        <option value="0.40">40%</option>
+        <option value="0.50">50%</option>
+      </select>
+
+      <div class="divider"></div>
+      <details>
+        <summary>Advanced: Coverage & seasonality (optional)</summary>
+        <div style="margin-top:10px">
+          <div class="label">Your Top‑3 grid coverage (%)</div>
+          <div class="row">
+            <input id="youCov" type="range" min="0" max="100" step="1" value="45" oninput="document.getElementById('youCovVal').textContent=this.value + '%'; calc()"/>
+            <span id="youCovVal" class="pill ok">45%</span>
+          </div>
+          <div class="label" style="margin-top:10px">Competitor Top‑3 grid coverage (%)</div>
+          <div class="row">
+            <input id="compCov" type="range" min="0" max="100" step="1" value="75" oninput="document.getElementById('compCovVal').textContent=this.value + '%'; calc()"/>
+            <span id="compCovVal" class="pill danger">75%</span>
+          </div>
+          <div class="label" style="margin-top:10px">Seasonality / market multiplier (×)</div>
+          <input id="season" type="number" min="0.1" step="0.1" value="1.0" oninput="calc()"/>
+          <div class="hint">HVAC peak 1.5–3×, roofing after storms 2–4×, etc.</div>
+        </div>
+      </details>
+      <div style="margin-top:12px" class="row">
+        <button class="btn" onclick="calc()">Calculate</button>
+        <span class="hint">Results update instantly after pressing.</span>
+      </div>
+    </div>
+
+    <div class="card out">
+      <div class="section-title">Top‑3 Demand (scaled by population)</div>
+      <div class="kpi">
+        <div class="muted">Estimated Top‑3 calls/visits per month</div>
+        <div class="big num"><span id="callsMin">—</span> – <span id="callsMax">—</span></div>
+      </div>
+      <div class="small muted">Heuristic ranges per 1M population, scaled & adjusted by seasonality.</div>
+      <div class="divider"></div>
+
+      <div class="section-title">Coverage → Calls</div>
+      <div class="kpi">
+        <div>Your captured calls (est.)</div>
+        <div class="num"><span id="youCallsMin">—</span> – <span id="youCallsMax">—</span></div>
+      </div>
+      <div class="kpi">
+        <div>Competitor captured calls (est.)</div>
+        <div class="num"><span id="compCallsMin">—</span> – <span id="compCallsMax">—</span></div>
+      </div>
+      <div class="kpi">
+        <div class="pill warn">Lost calls vs. competitor</div>
+        <div class="num"><span id="lostCallsMin">—</span> – <span id="lostCallsMax">—</span></div>
+      </div>
+      <div class="divider"></div>
+
+      <div class="section-title">Money Left on the Table</div>
+      <div class="kpi">
+        <div class="muted">Lost revenue / month</div>
+        <div class="big num">$<span id="lostRevMin">—</span> – $<span id="lostRevMax">—</span></div>
+      </div>
+      <div class="small muted">= lost calls × close rate × average order value</div>
+
+      <div class="footer">Planning heuristic, not a forecast. Use conservative inputs when selling.</div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* Heuristic: Top‑3 calls/visits captured per 1,000,000 people per month. */
+const CATEGORY_CALLS_PER_MILLION = {
+  pizza:[4000,10000],
+  coffee:[3000,7000],
+  restaurants:[20000,45000],
+  niche_cuisine:[700,1700],
+  auto:[2000,5000],
+  barber:[2000,4000],
+  plumber:[2000,4000],
+  locksmith:[3000,6000],
+  electrician:[1000,3000],
+  hvac:[1000,3000],
+  roofer:[700,2000],
+  pest:[1000,3000],
+  dentist:[1000,2000],
+  physio:[500,1500],
+  vet:[600,1200],
+  general_contractor:[1000,2500]
+};
+
+const fmt = n => isFinite(n) ? n.toLocaleString(undefined,{maximumFractionDigits:0}) : "—";
+
+/* Parse a string that may contain commas into a number of people */
+function parsePeople(str){
+  if(!str) return 0;
+  const clean = String(str).replace(/[^0-9.]/g,'');
+  return parseFloat(clean || '0');
+}
+
+/* Add thousand separators live while keeping caret stable */
+function formatWithCommas(el){
+  const start = el.selectionStart;
+  const before = el.value;
+  const number = parsePeople(before);
+  const formatted = number ? number.toLocaleString() : '';
+  el.value = formatted;
+
+  // naive caret restore: move to end
+  // (good enough for numeric inputs; keeps UX simple)
+  el.setSelectionRange(el.value.length, el.value.length);
+}
+
+function calc(){
+  const cat = document.getElementById('category').value;
+  const pop = parsePeople(document.getElementById('population').value); // people
+  const aov = parseFloat(document.getElementById('aov').value || 0);    // avg order value
+  const close = parseFloat(document.getElementById('close').value || 0); // as decimal
+  const youCov = Math.max(0, Math.min(100, parseFloat(document.getElementById('youCov').value || 45))) / 100;
+  const compCov = Math.max(0, Math.min(100, parseFloat(document.getElementById('compCov').value || 75))) / 100;
+  const season = Math.max(0.1, parseFloat(document.getElementById('season').value || 1.0));
+
+  const perM = CATEGORY_CALLS_PER_MILLION[cat] || [0,0];
+  const popM = pop / 1_000_000;
+
+  const callsMin = perM[0] * popM * season;
+  const callsMax = perM[1] * popM * season;
+
+  const youCallsMin = callsMin * youCov, youCallsMax = callsMax * youCov;
+  const compCallsMin = callsMin * compCov, compCallsMax = callsMax * compCov;
+
+  const lostCallsMin = Math.max(0, compCallsMin - youCallsMin);
+  const lostCallsMax = Math.max(0, compCallsMax - youCallsMax);
+
+  const lostRevMin = lostCallsMin * close * aov;
+  const lostRevMax = lostCallsMax * close * aov;
+
+  document.getElementById('callsMin').textContent = fmt(callsMin);
+  document.getElementById('callsMax').textContent = fmt(callsMax);
+  document.getElementById('youCallsMin').textContent = fmt(youCallsMin);
+  document.getElementById('youCallsMax').textContent = fmt(youCallsMax);
+  document.getElementById('compCallsMin').textContent = fmt(compCallsMin);
+  document.getElementById('compCallsMax').textContent = fmt(compCallsMax);
+  document.getElementById('lostCallsMin').textContent = fmt(lostCallsMin);
+  document.getElementById('lostCallsMax').textContent = fmt(lostCallsMax);
+  document.getElementById('lostRevMin').textContent = fmt(lostRevMin);
+  document.getElementById('lostRevMax').textContent = fmt(lostRevMax);
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  const popEl = document.getElementById('population');
+  popEl.addEventListener('input', () => formatWithCommas(popEl));
+
+  document.getElementById('category').value = 'plumber';
+  popEl.value = '1,200,000';
+  document.getElementById('aov').value = '1500';
+  document.getElementById('close').value = '0.30';
+  calc();
+});
+</script>
+</body>
+</html>
